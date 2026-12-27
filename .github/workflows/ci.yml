@@ -1,0 +1,46 @@
+name: Projects CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  cpp-systems-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build & test LSM-KV (C++17)
+        working-directory: lsm-kv
+        run: make CXX=g++ test
+      - name: Build & test OSM Route Engine (C++17)
+        working-directory: osm-route-engine
+        run: make CXX=g++ test
+
+  pulsequeue-redis-tests:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PulseQueue dependencies
+        working-directory: pulsequeue
+        run: pip install -r requirements.txt
+      - name: Run PulseQueue Redis integration & concurrency tests
+        working-directory: pulsequeue
+        env:
+          REDIS_URL: redis://localhost:6379/15
+          PYTHONPATH: .
+        run: pytest -v tests/test_pulsequeue.py

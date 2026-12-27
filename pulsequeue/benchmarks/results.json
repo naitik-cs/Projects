@@ -1,0 +1,87 @@
+{
+  "token_bucket": [
+    {
+      "workers": 1,
+      "ops": 8000,
+      "rps": 14607.56,
+      "p50_ms": 0.074,
+      "p95_ms": 0.099,
+      "p99_ms": 0.162
+    },
+    {
+      "workers": 4,
+      "ops": 8000,
+      "rps": 22129.96,
+      "p50_ms": 0.15,
+      "p95_ms": 0.365,
+      "p99_ms": 0.561
+    },
+    {
+      "workers": 8,
+      "ops": 8000,
+      "rps": 21001.24,
+      "p50_ms": 0.311,
+      "p95_ms": 0.832,
+      "p99_ms": 1.278
+    },
+    {
+      "workers": 16,
+      "ops": 8000,
+      "rps": 19845.86,
+      "p50_ms": 0.671,
+      "p95_ms": 1.732,
+      "p99_ms": 2.465
+    }
+  ],
+  "sliding_window": [
+    {
+      "workers": 1,
+      "ops": 8000,
+      "rps": 10961.84,
+      "p50_ms": 0.084,
+      "p95_ms": 0.121,
+      "p99_ms": 0.205
+    },
+    {
+      "workers": 4,
+      "ops": 8000,
+      "rps": 16838.0,
+      "p50_ms": 0.201,
+      "p95_ms": 0.501,
+      "p99_ms": 0.733
+    },
+    {
+      "workers": 8,
+      "ops": 8000,
+      "rps": 16293.79,
+      "p50_ms": 0.404,
+      "p95_ms": 1.08,
+      "p99_ms": 1.612
+    },
+    {
+      "workers": 16,
+      "ops": 8000,
+      "rps": 18244.52,
+      "p50_ms": 0.695,
+      "p95_ms": 1.947,
+      "p99_ms": 2.687
+    }
+  ],
+  "concurrency_accuracy": {
+    "threads": 32,
+    "total_requests": 1000,
+    "configured_limit": 250,
+    "token_bucket_allowed": 250,
+    "sliding_window_allowed": 250,
+    "overshoot": 0
+  },
+  "job_queue": {
+    "num_jobs": 3000,
+    "enqueue_jps": 4050.43,
+    "enqueue_p50_ms": 0.233,
+    "enqueue_p99_ms": 0.509,
+    "process_jps": 2016.26,
+    "process_p50_ms": 0.47,
+    "process_p99_ms": 0.893
+  }
+}

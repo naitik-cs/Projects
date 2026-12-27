@@ -1,0 +1,20 @@
+[
+  {
+    "name": "City Grid 102K",
+    "nodes": 102400,
+    "edges": 426822,
+    "queries": 30,
+    "dijkstra": {"avg_explored": 75173.93, "avg_ms": 7.51, "p95_ms": 10.74},
+    "bidirectional": {"avg_explored": 63455.93, "avg_ms": 7.91, "p95_ms": 11.35},
+    "astar": {"avg_explored": 35151.60, "avg_ms": 6.21, "p95_ms": 12.86}
+  },
+  {
+    "name": "Udaipur OSM",
+    "nodes": 5447,
+    "edges": 12222,
+    "queries": 30,
+    "dijkstra": {"avg_explored": 2889.17, "avg_ms": 0.15, "p95_ms": 0.30},
+    "bidirectional": {"avg_explored": 2021.63, "avg_ms": 0.12, "p95_ms": 0.21},
+    "astar": {"avg_explored": 796.13, "avg_ms": 0.08, "p95_ms": 0.22}
+  }
+]
