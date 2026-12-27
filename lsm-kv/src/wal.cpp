@@ -70,20 +70,20 @@ void WriteAheadLog::Append(WalOp op, const std::string& key, const std::string& 
   std::memcpy(frame.data(), &crc, sizeof(crc));
 
   WriteAll(frame.data(), frame.size());
-  if (sync_on_write_) {
-    ::fsync(fd_);
+  if (sync_on_write_ && ::fsync(fd_) < 0) {
+    throw std::runtime_error("WAL fsync failed: " + std::string(std::strerror(errno)));
   }
 }
 
 void WriteAheadLog::Sync() {
-  if (fd_ >= 0) {
-    ::fsync(fd_);
+  if (fd_ >= 0 && ::fsync(fd_) < 0) {
+    throw std::runtime_error("WAL fsync failed: " + std::string(std::strerror(errno)));
   }
 }
 
 void WriteAheadLog::Flush() {
-  if (fd_ >= 0 && sync_on_write_) {
-    ::fsync(fd_);
+  if (fd_ >= 0 && sync_on_write_ && ::fsync(fd_) < 0) {
+    throw std::runtime_error("WAL fsync failed: " + std::string(std::strerror(errno)));
   }
 }
 

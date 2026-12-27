@@ -313,7 +313,7 @@
           `<span>Dijkstra: <span class="stat-val">${rd.explored.length.toLocaleString()} nodes</span></span>` +
           `<span>Bidirectional: <span class="stat-val">${rb.explored.length.toLocaleString()} nodes</span></span>` +
           `<span>A* (shown): <span class="stat-gold">${ra.explored.length.toLocaleString()} nodes (${(rd.explored.length / Math.max(1, ra.explored.length)).toFixed(1)}&times; fewer)</span></span>` +
-          `<span style="color:#94a3b8">Browser JS (${ra.ms.toFixed(2)} ms) &middot; C++17 -O3 avg: 0.06 ms</span>`;
+          `<span style="color:#94a3b8">Browser JS (${ra.ms.toFixed(2)} ms) &middot; C++17 -O3 avg: 0.06 ms &middot; &#9679; Cyan: Explored &middot; Gold: Optimal Path</span>`;
       }
 
       function pickDemoPair() {

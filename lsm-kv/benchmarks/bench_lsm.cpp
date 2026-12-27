@@ -215,7 +215,7 @@ int main(int argc, char** argv) {
   std::cout << "Sequential Writes (50k, buffered WAL): " << write_stats.ops_per_sec << " ops/s | p50=" << write_stats.p50_us << "us p99=" << write_stats.p99_us << "us\n";
   std::cout << "Durable Writes (500, POSIX fsync=on):  " << fsync_stats.ops_per_sec << " ops/s | p50=" << fsync_stats.p50_us << "us p99=" << fsync_stats.p99_us << "us\n";
   std::cout << "Warm LRU Cache Reads (20k):  " << warm_stats.ops_per_sec << " ops/s | p50=" << warm_stats.p50_us << "us p99=" << warm_stats.p99_us << "us (hits=" << warm_db_stats.cache_hits << ")\n";
-  std::cout << "Cold Random Reads (20k):     " << cold_stats.ops_per_sec << " ops/s | p50=" << cold_stats.p50_us << "us p99=" << cold_stats.p99_us << "us\n";
+  std::cout << "Uncached Point Reads (20k):  " << cold_stats.ops_per_sec << " ops/s | p50=" << cold_stats.p50_us << "us p99=" << cold_stats.p99_us << "us\n";
   std::cout << "Missing Keys (Bloom ON):     " << miss_bloom_stats.ops_per_sec << " ops/s | disk_reads=" << bloom_db_stats.sstable_disk_reads << " bloom_skips=" << bloom_db_stats.bloom_skips << "\n";
   std::cout << "Missing Keys (Bloom OFF):    " << miss_nobloom_stats.ops_per_sec << " ops/s | disk_reads=" << nobloom_db_stats.sstable_disk_reads << "\n";
   std::cout << "Bloom Filter Impact:         " << disk_io_saved_pct << "% disk reads eliminated | " << bloom_speedup << "x throughput speedup\n";

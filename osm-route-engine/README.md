@@ -1,6 +1,6 @@
 # OSM Route Engine — City Road-Network Routing Engine (C++17 + Live Map)
 
-A C++17 shortest-path routing engine and interactive Leaflet visualizer built on **real OpenStreetMap road data (Udaipur, Rajasthan)** and benchmarked on a **synthetic 320×320 jittered urban grid (102,400 nodes / 426,822 directed edges)**.
+A C++17 shortest-path routing engine and interactive Leaflet visualizer built on **real OpenStreetMap road data (Udaipur, Rajasthan)** and benchmarked on a **synthetic 320×320 jittered urban grid (102,400 nodes / 426,822 bidirectional edges)**.
 
 ## Implemented Algorithms (`src/algorithms.cpp`)
 
