@@ -3,18 +3,18 @@
     "name": "City Grid 102K",
     "nodes": 102400,
     "edges": 426822,
-    "queries": 30,
-    "dijkstra": {"avg_explored": 75173.93, "avg_ms": 7.51, "p95_ms": 10.74},
-    "bidirectional": {"avg_explored": 63455.93, "avg_ms": 7.91, "p95_ms": 11.35},
-    "astar": {"avg_explored": 35151.60, "avg_ms": 6.21, "p95_ms": 12.86}
+    "queries": 60,
+    "dijkstra": {"avg_explored": 76335.00, "avg_ms": 6.95, "p95_ms": 9.90},
+    "bidirectional": {"avg_explored": 64861.45, "avg_ms": 7.72, "p95_ms": 10.68},
+    "astar": {"avg_explored": 38614.37, "avg_ms": 6.11, "p95_ms": 11.23}
   },
   {
     "name": "Udaipur OSM",
     "nodes": 5447,
     "edges": 12222,
-    "queries": 30,
-    "dijkstra": {"avg_explored": 2889.17, "avg_ms": 0.15, "p95_ms": 0.30},
-    "bidirectional": {"avg_explored": 2021.63, "avg_ms": 0.12, "p95_ms": 0.21},
-    "astar": {"avg_explored": 796.13, "avg_ms": 0.08, "p95_ms": 0.22}
+    "queries": 100,
+    "dijkstra": {"avg_explored": 2645.11, "avg_ms": 0.12, "p95_ms": 0.25},
+    "bidirectional": {"avg_explored": 1695.83, "avg_ms": 0.09, "p95_ms": 0.19},
+    "astar": {"avg_explored": 704.37, "avg_ms": 0.06, "p95_ms": 0.20}
   }
 ]

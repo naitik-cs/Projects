@@ -1,12 +1,13 @@
 {
   "num_keys": 50000,
   "read_ops": 20000,
-  "write": {"ops_per_sec": 765949.45, "p50_us": 0.79, "p95_us": 1.12, "p99_us": 3.04},
-  "warm_read": {"ops_per_sec": 4099551.04, "p50_us": 0.08, "p95_us": 0.33, "p99_us": 0.50, "cache_hits": 20000},
-  "cold_read": {"ops_per_sec": 195425.26, "p50_us": 5.25, "p95_us": 7.54, "p99_us": 8.58},
-  "miss_bloom_on": {"ops_per_sec": 5049708.06, "p50_us": 0.12, "p99_us": 0.29, "disk_reads": 139, "bloom_skips": 19856},
-  "miss_bloom_off": {"ops_per_sec": 197447.25, "p50_us": 4.92, "p99_us": 9.00, "disk_reads": 19995},
+  "write": {"ops_per_sec": 512132.20, "p50_us": 1.33, "p95_us": 1.96, "p99_us": 2.71},
+  "write_fsync": {"ops_per_sec": 4468.67, "p50_us": 204.17, "p95_us": 335.21, "p99_us": 468.83},
+  "warm_read": {"ops_per_sec": 4180274.33, "p50_us": 0.08, "p95_us": 0.33, "p99_us": 0.54, "cache_hits": 20000},
+  "cold_read": {"ops_per_sec": 195283.58, "p50_us": 5.17, "p95_us": 7.62, "p99_us": 9.17},
+  "miss_bloom_on": {"ops_per_sec": 4923127.82, "p50_us": 0.12, "p99_us": 0.25, "disk_reads": 139, "bloom_skips": 19856},
+  "miss_bloom_off": {"ops_per_sec": 193050.27, "p50_us": 4.96, "p99_us": 9.21, "disk_reads": 19995},
   "bloom_disk_io_saved_pct": 99.30,
-  "bloom_speedup": 25.57,
-  "compaction": {"sstables_before": 28, "sstables_after": 1, "bytes_before": 14964852, "bytes_after": 7481323, "time_ms": 58.11, "space_reclaimed_pct": 50.01}
+  "bloom_speedup": 25.50,
+  "compaction": {"sstables_before": 28, "sstables_after": 1, "bytes_before": 14964852, "bytes_after": 7481323, "time_ms": 58.01, "space_reclaimed_pct": 50.01}
 }

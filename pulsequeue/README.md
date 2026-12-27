@@ -1,27 +1,29 @@
 # PulseQueue — Distributed Rate Limiter & Fault-Tolerant Job Queue
 
-A distributed rate-limiting and background job-processing microservice built with **FastAPI**, **Redis Lua scripts**, **Prometheus**, and **Docker Compose**.
+A distributed rate-limiting and background job-processing microservice built with **FastAPI**, **Redis 7 Lua scripts (`EVALSHA`)**, **Prometheus**, and **Docker Compose**.
 
-## Features
+## Core Architecture & Atomic Lua Guarantees
 
-- **Atomic Redis Lua Rate Limiters (`EVALSHA`):**
-  - **Token Bucket (`lua/token_bucket.lua`):** Smooth burst absorption with continuous fractional refill.
-  - **Sliding Window Log (`lua/sliding_window.lua`):** Exact rolling time-window enforcement via Redis Sorted Sets (`ZREMRANGEBYSCORE` + `ZCARD` + `ZADD`).
-  - Zero TOCTOU race conditions across concurrent API replicas.
-- **Fault-Tolerant Job Queue (`app/queue.py`, `app/worker.py`):**
-  - **`Idempotency-Key` Deduplication** (`SET ... NX EX`) preventing duplicate job execution on client retries.
-  - **Exponential Backoff with Jitter** via Redis Sorted Set delayed queue (`pq:jobs:delayed`).
-  - **Dead-Letter Queue (DLQ)** with error capture and one-click `/api/v1/dlq/replay`.
+- **Atomic Redis Lua Rate Limiters (`lua/token_bucket.lua`, `lua/sliding_window.lua`):**
+  - Uses Redis server clock (`redis.call("TIME")`) by default to prevent NTP clock skew across stateless API replicas, with monotonic timestamp guards.
+  - Eliminates TOCTOU check-then-act race conditions under concurrent load (`0` overshoot verified across 32 threads).
+- **Atomic Lua Job Queue (`lua/enqueue_job.lua`, `lua/dequeue_job.lua`, `lua/promote_retries.lua`):**
+  - **Race-Free Idempotency (`enqueue_job.lua`):** Executes `SET ... NX EX` deduplication, job metadata `HSET`, and `RPUSH` atomically in one Lua round trip.
+  - **Visibility-Timeout Leases & Crash Recovery (`dequeue_job.lua` + `reclaim_stale_processing`):** Moves jobs atomically from `ready` to an active `processing` sorted set with lease deadlines so crashed workers' jobs are re-enqueued after timeout.
+  - **Atomic Delayed Retry Promotion & DLQ Replay (`promote_retries.lua`):** Uses exponential backoff with randomized jitter and moves exhausted jobs to `pq:jobs:dlq` with `/api/v1/dlq/replay`.
 - **Observability:** Native `/metrics` Prometheus endpoint exposing decision counters, job telemetry, and latency histograms, paired with `docker-compose.yml` + `prometheus.yml`.
 
-## Measured Benchmarks (Live Redis 7, Multi-Threaded Load Test)
+## Measured Benchmarks (Live Redis 7)
 
-| Benchmark | Peak Throughput | p50 Latency | p99 Latency | Accuracy / Reliability |
+Direct Redis Lua client benchmarks are transparently separated from full FastAPI ASGI/HTTP endpoint overhead (`benchmarks/load_bench.py`):
+
+| Benchmark Layer | Throughput | p50 Latency | p99 Latency | Scope / Verification |
 | :--- | ---: | ---: | ---: | :--- |
-| Atomic Token Bucket (4 workers) | **22,130 req/s** | 0.150 ms | 0.561 ms | **0 overshoot** (250/250 across 32 threads) |
-| Atomic Sliding Window (16 workers) | **18,245 req/s** | 0.695 ms | 2.687 ms | **0 overshoot** (250/250 across 32 threads) |
-| Idempotent Job Enqueue (3,000 jobs) | **4,050 jobs/s** | 0.233 ms | 0.509 ms | 100% deduplicated via `SET NX` |
-| End-to-End Job Processing (3,000 jobs) | **2,016 jobs/s** | 0.470 ms | 0.893 ms | Exponential backoff + DLQ replay verified |
+| **Direct Redis Lua — Token Bucket (16 threads)** | **25,685 req/s** | 0.479 ms | 2.242 ms | `23,047 req/s` (`0.538 ms` p99) at 4 threads; **0 overshoot** (250/250, 32 threads) |
+| **Direct Redis Lua — Sliding Window (16 threads)** | **23,091 req/s** | 0.514 ms | 2.467 ms | `17,939 req/s` (`0.719 ms` p99) at 4 threads; **0 overshoot** (250/250, 32 threads) |
+| **Full FastAPI HTTP (`POST /api/v1/ratelimit/check`)** | **568 req/s** | 1.651 ms | 3.284 ms | Single-client ASGI + Pydantic + Redis Lua + Prometheus end-to-end |
+| **Atomic Lua Idempotent Enqueue (3,000 jobs)** | **10,535 jobs/s** | 0.089 ms | 0.179 ms | Single-round-trip `enqueue_job.lua` (`SET NX` + `HSET` + `RPUSH`) |
+| **Worker Job Processing (3,000 jobs, 1 worker)** | **1,807 jobs/s** | 0.543 ms | 0.898 ms | Single-threaded loop, no-op handler, `dequeue_job.lua` + `ack` |
 
 ![PulseQueue Benchmark Results](benchmarks/pulsequeue_benchmark.png)
 
@@ -29,6 +31,6 @@ A distributed rate-limiting and background job-processing microservice built wit
 
 ```bash
 docker compose up --build          # Starts Redis, FastAPI (:8000), Worker, and Prometheus (:9090)
-REDIS_URL=redis://localhost:6379/15 pytest -v tests/test_pulsequeue.py
-REDIS_URL=redis://localhost:6379/14 python benchmarks/load_bench.py
+PYTHONPATH=. REDIS_URL=redis://localhost:6379/15 pytest -v tests/test_pulsequeue.py
+PYTHONPATH=. REDIS_URL=redis://localhost:6379/14 python3 benchmarks/load_bench.py
 ```

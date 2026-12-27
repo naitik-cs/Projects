@@ -1,4 +1,4 @@
-CXX ?= clang++
+CXX ?= g++
 CXXFLAGS ?= -std=c++17 -O3 -Wall -Wextra -Iinclude
 SRCS = src/wal.cpp src/sstable.cpp src/lsm_db.cpp
 

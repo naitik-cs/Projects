@@ -145,3 +145,36 @@ def test_fastapi_endpoints_and_prometheus_metrics(redis_client):
     assert m.status_code == 200
     assert "pulsequeue_rate_limit_decisions_total" in m.text
     assert "pulsequeue_jobs_enqueued_total" in m.text
+
+
+def test_concurrent_idempotency_and_visibility_timeout_reaper(redis_client):
+    """Concurrent duplicate enqueues create exactly 1 job; crashed workers' leased jobs are reclaimed."""
+    q = FaultTolerantJobQueue(redis_client, visibility_timeout_sec=0.05)
+
+    def try_enqueue(_):
+        job, created = q.enqueue("charge_card", {"amt": 50}, idempotency_key="pay-race-1")
+        return job["id"], created
+
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        results = list(pool.map(try_enqueue, range(40)))
+
+    job_ids = {jid for jid, _ in results}
+    created_count = sum(1 for _, created in results if created)
+    assert len(job_ids) == 1
+    assert created_count == 1
+    assert q.stats()["ready"] == 1
+
+    # Simulate worker crash after atomic dequeue (never calls ack/nack)
+    leased = q.dequeue()
+    assert leased is not None
+    assert q.stats()["processing"] == 1 and q.stats()["ready"] == 0
+
+    # Wait past visibility_timeout_sec -> next worker atomically reclaims & completes the job
+    time.sleep(0.08)
+    completed = q.process_one(lambda j: {"recovered": True})
+    assert completed is not None
+    assert completed["id"] == leased["id"]
+    assert completed["status"] == "completed"
+    assert completed["attempts"] == 2
+    assert q.stats()["processing"] == 0
+

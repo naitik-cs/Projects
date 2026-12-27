@@ -6,10 +6,9 @@ Flagship systems, distributed backend, and graph-algorithm engineering projects 
 
 | Project | Stack | Key Measured Benchmark | Directory |
 | :--- | :--- | :--- | :--- |
-| **LSM-KV Storage Engine** | C++17, WAL (CRC32), SSTables, Bloom Filters, LRU Cache, Compaction | **765k writes/s**, **5.05M miss ops/s**, **99.30% disk I/O eliminated (25.6× speedup)**, **50% space reclaimed** | [`lsm-kv/`](lsm-kv/) |
-| **PulseQueue** | Python, FastAPI, Redis Lua (`EVALSHA`), Prometheus, Docker Compose | **22.1k req/s** Token Bucket, **18.2k req/s** Sliding Window, **0 overshoot** across 32 threads, **4.05k jobs/s** | [`pulsequeue/`](pulsequeue/) |
-| **OSM Route Engine** | C++17, Dijkstra, Bidirectional Dijkstra, A\* (Haversine), OpenStreetMap, Leaflet | **0.08 ms** avg query & **3.63× fewer nodes** on Udaipur OSM (5.4k nodes); **6.21 ms** on 102K city graph | [`osm-route-engine/`](osm-route-engine/) |
-| **Browser History & Polynomial DSA** | Python, Linked Lists | $O(1)$ browser visit / back / forward pointer simulation & linked polynomial arithmetic | [`browser using linked list.py`](browser%20using%20linked%20list.py) |
+| **LSM-KV Storage Engine** | C++17, POSIX WAL (CRC32 + `fsync`), SSTables, Bloom Filters, LRU Cache | **512k buffered / 4.5k `fsync` writes/s**, **99.30% disk I/O eliminated (25.5× speedup)**, **50% space reclaimed** | [`lsm-kv/`](lsm-kv/) |
+| **PulseQueue** | Python, FastAPI, Redis 7 Lua (`EVALSHA`), Prometheus, Docker Compose | **25.7k req/s** Redis Lua Token Bucket (**0 overshoot** across 32 threads), **568 req/s** FastAPI HTTP, **10.5k jobs/s** atomic enqueue | [`pulsequeue/`](pulsequeue/) |
+| **OSM Route Engine** | C++17, Dijkstra, Bidirectional Dijkstra, A\* (Cached Haversine), OpenStreetMap, Leaflet | **0.06 ms** avg & **3.76× fewer nodes** (1.99× faster) on real Udaipur OSM; **6.11 ms** on 102K synthetic grid | [`osm-route-engine/`](osm-route-engine/) |
 
 ## Live Demo & Full Deep Dives
 
@@ -18,4 +17,4 @@ Flagship systems, distributed backend, and graph-algorithm engineering projects 
 
 ## Automated CI
 
-Every push runs C++17 unit test suites (`lsm-kv` and `osm-route-engine`) alongside Redis-backed integration & concurrency tests (`pulsequeue`) via [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+Every push runs C++17 unit test suites (`lsm-kv` and `osm-route-engine`) alongside live Redis-backed integration & concurrency tests (`pulsequeue`) via [`.github/workflows/ci.yml`](.github/workflows/ci.yml).

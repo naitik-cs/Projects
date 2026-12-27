@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <functional>
 #include <string>
 
@@ -19,14 +18,18 @@ struct WalRecord {
   std::string value;
 };
 
-// Append-only Write-Ahead Log with CRC32 framing for crash recovery.
+// Append-only Write-Ahead Log with CRC32 framing and optional POSIX fsync() durability.
 // Frame format: [crc32:4][op:1][klen:4][vlen:4][key_bytes][val_bytes]
 class WriteAheadLog {
  public:
   explicit WriteAheadLog(std::filesystem::path path, bool sync_on_write = false);
   ~WriteAheadLog();
 
+  WriteAheadLog(const WriteAheadLog&) = delete;
+  WriteAheadLog& operator=(const WriteAheadLog&) = delete;
+
   void Append(WalOp op, const std::string& key, const std::string& value);
+  void Sync();
   void Flush();
   void Reset();
 
@@ -38,10 +41,11 @@ class WriteAheadLog {
 
  private:
   void OpenAppend();
+  void WriteAll(const char* buf, size_t len);
 
   std::filesystem::path path_;
   bool sync_on_write_;
-  std::ofstream out_;
+  int fd_ = -1;
 };
 
 }  // namespace lsm

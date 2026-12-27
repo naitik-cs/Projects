@@ -96,22 +96,22 @@ int main(int argc, char** argv) {
   auto large_g = router::RoadGraph::GenerateCityNetwork(kRows, kCols, 42);
   std::mt19937 rng(2026);
   std::vector<std::pair<int, int>> large_pairs;
-  // 10 medium + 20 cross-city long queries
-  for (int i = 0; i < 30; ++i) {
+  // 60 diverse queries (20 medium + 40 cross-city long queries) for stable p95 measurement
+  for (int i = 0; i < 60; ++i) {
     int r1 = rng() % 90;
     int c1 = rng() % 90;
-    int r2 = (i < 10) ? (r1 + 80 + rng() % 40) : (220 + rng() % 95);
-    int c2 = (i < 10) ? (c1 + 80 + rng() % 40) : (220 + rng() % 95);
+    int r2 = (i < 20) ? (r1 + 80 + rng() % 40) : (220 + rng() % 95);
+    int c2 = (i < 20) ? (c1 + 80 + rng() % 40) : (220 + rng() % 95);
     large_pairs.emplace_back(r1 * kCols + c1, r2 * kCols + c2);
   }
   results.push_back(BenchmarkGraph("City Grid 102K", large_g, large_pairs));
 
-  // 2. Optional real OpenStreetMap Udaipur road graph benchmark
+  // 2. Optional real OpenStreetMap Udaipur road graph benchmark (100 random O-D pairs)
   if (!osm_graph_path.empty() && fs::exists(osm_graph_path)) {
     auto udaipur_g = router::RoadGraph::LoadFromFile(osm_graph_path);
     std::uniform_int_distribution<int> udist(0, static_cast<int>(udaipur_g.NodeCount()) - 1);
     std::vector<std::pair<int, int>> u_pairs;
-    for (int i = 0; i < 60 && u_pairs.size() < 30; ++i) {
+    for (int i = 0; i < 150 && u_pairs.size() < 100; ++i) {
       int s = udist(rng), t = udist(rng);
       if (s != t) u_pairs.emplace_back(s, t);
     }

@@ -195,9 +195,13 @@ RouteResult RunAStar(const RoadGraph& g, int src, int dst) {
   }
 
   const auto& target = g.GetNode(dst);
+  std::vector<double> h_cache(n, -1.0);
   auto h = [&](int u) {
+    if (h_cache[u] >= 0.0) return h_cache[u];
     const auto& nu = g.GetNode(u);
-    return HaversineMeters(nu.lat, nu.lon, target.lat, target.lon);
+    double val = HaversineMeters(nu.lat, nu.lon, target.lat, target.lon);
+    h_cache[u] = val;
+    return val;
   };
 
   std::vector<double> g_score(n, kInf);

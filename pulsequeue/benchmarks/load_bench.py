@@ -6,7 +6,9 @@ import time
 
 import numpy as np
 import redis
+from fastapi.testclient import TestClient
 
+from app.main import create_app
 from app.queue import FaultTolerantJobQueue
 from app.rate_limiter import RedisRateLimiter
 
@@ -108,6 +110,32 @@ def bench_job_queue(client: redis.Redis, num_jobs: int = 3000) -> dict:
     }
 
 
+def bench_fastapi_http(client: redis.Redis, num_requests: int = 1000) -> dict:
+    """Measures full FastAPI ASGI/Pydantic/Prometheus/Redis HTTP endpoint latency & throughput."""
+    client.flushdb()
+    app = create_app(redis_client=client)
+    http = TestClient(app)
+    lats = []
+    t0 = time.perf_counter()
+    for i in range(num_requests):
+        s = time.perf_counter()
+        r = http.post(
+            "/api/v1/ratelimit/check",
+            json={"client_id": f"http-user-{i % 20}", "algorithm": "token_bucket", "limit": 10_000, "refill_rate": 10_000.0},
+        )
+        assert r.status_code == 200
+        lats.append((time.perf_counter() - s) * 1000.0)
+    elapsed = time.perf_counter() - t0
+    arr = np.array(lats)
+    return {
+        "requests": num_requests,
+        "rps": round(num_requests / elapsed, 2),
+        "p50_ms": round(float(np.percentile(arr, 50)), 3),
+        "p95_ms": round(float(np.percentile(arr, 95)), 3),
+        "p99_ms": round(float(np.percentile(arr, 99)), 3),
+    }
+
+
 def main():
     url = os.getenv("REDIS_URL", "redis://localhost:6379/14")
     client = redis.Redis.from_url(url, decode_responses=True, max_connections=64)
@@ -115,6 +143,7 @@ def main():
     results = {
         "token_bucket": [bench_rate_limiter(client, "token_bucket", w, 8000) for w in (1, 4, 8, 16)],
         "sliding_window": [bench_rate_limiter(client, "sliding_window", w, 8000) for w in (1, 4, 8, 16)],
+        "fastapi_http": bench_fastapi_http(client, 1000),
         "concurrency_accuracy": bench_concurrency_accuracy(client),
         "job_queue": bench_job_queue(client, 3000),
     }

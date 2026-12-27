@@ -1,5 +1,11 @@
 #include "lsm/wal.hpp"
 
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstring>
+#include <fstream>
 #include <stdexcept>
 #include <vector>
 
@@ -13,17 +19,36 @@ WriteAheadLog::WriteAheadLog(std::filesystem::path path, bool sync_on_write)
 }
 
 WriteAheadLog::~WriteAheadLog() {
-  if (out_.is_open()) {
-    out_.flush();
-    out_.close();
+  if (fd_ >= 0) {
+    if (sync_on_write_) {
+      ::fsync(fd_);
+    }
+    ::close(fd_);
+    fd_ = -1;
   }
 }
 
 void WriteAheadLog::OpenAppend() {
-  if (out_.is_open()) out_.close();
-  out_.open(path_, std::ios::binary | std::ios::app);
-  if (!out_) {
-    throw std::runtime_error("Failed to open WAL for append: " + path_.string());
+  if (fd_ >= 0) {
+    ::close(fd_);
+    fd_ = -1;
+  }
+  fd_ = ::open(path_.c_str(), O_CREAT | O_WRONLY | O_APPEND, 0644);
+  if (fd_ < 0) {
+    throw std::runtime_error("Failed to open WAL for append: " + path_.string() + " (" +
+                             std::strerror(errno) + ")");
+  }
+}
+
+void WriteAheadLog::WriteAll(const char* buf, size_t len) {
+  size_t written = 0;
+  while (written < len) {
+    ssize_t n = ::write(fd_, buf + written, len - written);
+    if (n < 0) {
+      if (errno == EINTR) continue;
+      throw std::runtime_error("WAL write failed: " + std::string(std::strerror(errno)));
+    }
+    written += static_cast<size_t>(n);
   }
 }
 
@@ -32,35 +57,45 @@ void WriteAheadLog::Append(WalOp op, const std::string& key, const std::string& 
   const uint32_t klen = static_cast<uint32_t>(key.size());
   const uint32_t vlen = static_cast<uint32_t>(value.size());
 
-  std::string payload;
-  payload.reserve(1 + 4 + 4 + klen + vlen);
-  payload.push_back(static_cast<char>(op_byte));
-  payload.append(reinterpret_cast<const char*>(&klen), sizeof(klen));
-  payload.append(reinterpret_cast<const char*>(&vlen), sizeof(vlen));
-  payload.append(key);
-  payload.append(value);
+  std::string frame;
+  frame.reserve(4 + 1 + 4 + 4 + klen + vlen);
+  frame.resize(4);  // placeholder for CRC32
+  frame.push_back(static_cast<char>(op_byte));
+  frame.append(reinterpret_cast<const char*>(&klen), sizeof(klen));
+  frame.append(reinterpret_cast<const char*>(&vlen), sizeof(vlen));
+  frame.append(key);
+  frame.append(value);
 
-  const uint32_t crc = CRC32::Compute(payload);
-  out_.write(reinterpret_cast<const char*>(&crc), sizeof(crc));
-  out_.write(payload.data(), static_cast<std::streamsize>(payload.size()));
+  const uint32_t crc = CRC32::Compute(frame.data() + 4, frame.size() - 4);
+  std::memcpy(frame.data(), &crc, sizeof(crc));
+
+  WriteAll(frame.data(), frame.size());
   if (sync_on_write_) {
-    out_.flush();
+    ::fsync(fd_);
+  }
+}
+
+void WriteAheadLog::Sync() {
+  if (fd_ >= 0) {
+    ::fsync(fd_);
   }
 }
 
 void WriteAheadLog::Flush() {
-  if (out_.is_open()) {
-    out_.flush();
+  if (fd_ >= 0 && sync_on_write_) {
+    ::fsync(fd_);
   }
 }
 
 void WriteAheadLog::Reset() {
-  if (out_.is_open()) {
-    out_.close();
+  if (fd_ >= 0) {
+    ::close(fd_);
+    fd_ = -1;
   }
-  std::ofstream trunc(path_, std::ios::binary | std::ios::trunc);
-  trunc.close();
-  OpenAppend();
+  fd_ = ::open(path_.c_str(), O_CREAT | O_WRONLY | O_TRUNC | O_APPEND, 0644);
+  if (fd_ < 0) {
+    throw std::runtime_error("Failed to reset WAL: " + path_.string());
+  }
 }
 
 size_t WriteAheadLog::Replay(const std::filesystem::path& path,
@@ -86,10 +121,9 @@ size_t WriteAheadLog::Replay(const std::filesystem::path& path,
     if (!in.read(reinterpret_cast<char*>(&op_byte), sizeof(op_byte)) ||
         !in.read(reinterpret_cast<char*>(&klen), sizeof(klen)) ||
         !in.read(reinterpret_cast<char*>(&vlen), sizeof(vlen))) {
-      break;  // truncated tail frame after crash
+      break;
     }
 
-    // Sanity limit against corrupt header lengths
     if (klen > (64u * 1024u * 1024u) || vlen > (64u * 1024u * 1024u)) {
       break;
     }
@@ -98,7 +132,7 @@ size_t WriteAheadLog::Replay(const std::filesystem::path& path,
     std::string value(vlen, '\0');
     if ((klen > 0 && !in.read(key.data(), static_cast<std::streamsize>(klen))) ||
         (vlen > 0 && !in.read(value.data(), static_cast<std::streamsize>(vlen)))) {
-      break;  // truncated payload after crash
+      break;
     }
 
     std::string payload;
@@ -110,7 +144,7 @@ size_t WriteAheadLog::Replay(const std::filesystem::path& path,
     payload.append(value);
 
     if (CRC32::Compute(payload) != stored_crc) {
-      break;  // corrupted tail frame
+      break;
     }
     if (op_byte != static_cast<uint8_t>(WalOp::kPut) &&
         op_byte != static_cast<uint8_t>(WalOp::kDelete)) {

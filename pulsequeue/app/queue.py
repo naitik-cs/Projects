@@ -1,22 +1,36 @@
 import json
+from pathlib import Path
 import random
 import time
 import uuid
 from typing import Any, Callable
 import redis
 
+LUA_DIR = Path(__file__).resolve().parent.parent / "lua"
+
 
 class FaultTolerantJobQueue:
-    """Redis-backed idempotent job queue with exponential backoff retries and Dead-Letter Queue."""
+    """Redis-backed idempotent job queue with atomic Lua enqueue/dequeue/retry promotion,
+    visibility-timeout crash recovery, exponential backoff with jitter, and DLQ replay.
+    """
 
     READY_KEY = "pq:jobs:ready"
     DELAYED_KEY = "pq:jobs:delayed"
     PROCESSING_KEY = "pq:jobs:processing"
     DLQ_KEY = "pq:jobs:dlq"
 
-    def __init__(self, client: redis.Redis, idempotency_ttl_sec: int = 86_400):
+    def __init__(
+        self,
+        client: redis.Redis,
+        idempotency_ttl_sec: int = 86_400,
+        visibility_timeout_sec: float = 30.0,
+    ):
         self.client = client
         self.idempotency_ttl_sec = idempotency_ttl_sec
+        self.visibility_timeout_sec = visibility_timeout_sec
+        self._enqueue_lua = client.register_script((LUA_DIR / "enqueue_job.lua").read_text())
+        self._promote_lua = client.register_script((LUA_DIR / "promote_retries.lua").read_text())
+        self._dequeue_lua = client.register_script((LUA_DIR / "dequeue_job.lua").read_text())
 
     @staticmethod
     def _job_key(job_id: str) -> str:
@@ -34,29 +48,8 @@ class FaultTolerantJobQueue:
         base_backoff_sec: float = 0.5,
         idempotency_key: str | None = None,
     ) -> tuple[dict[str, Any], bool]:
-        """Enqueues a job. Returns (job_dict, created_new)."""
-        if idempotency_key:
-            existing_id = self.client.get(self._idemp_key(idempotency_key))
-            if existing_id:
-                existing_job = self.get_job(existing_id)
-                if existing_job:
-                    return existing_job, False
-
+        """Atomically enqueues a job via Lua. Returns (job_dict, created_new)."""
         job_id = uuid.uuid4().hex
-        if idempotency_key:
-            # Atomic SET NX prevents concurrent duplicate enqueues
-            acquired = self.client.set(
-                self._idemp_key(idempotency_key),
-                job_id,
-                nx=True,
-                ex=self.idempotency_ttl_sec,
-            )
-            if not acquired:
-                existing_id = self.client.get(self._idemp_key(idempotency_key))
-                existing_job = self.get_job(existing_id) if existing_id else None
-                if existing_job:
-                    return existing_job, False
-
         now = time.time()
         job = {
             "id": job_id,
@@ -72,48 +65,66 @@ class FaultTolerantJobQueue:
             "last_error": None,
             "result": None,
         }
-        pipe = self.client.pipeline()
-        pipe.set(self._job_key(job_id), json.dumps(job))
-        pipe.rpush(self.READY_KEY, job_id)
-        pipe.execute()
-        return job, True
+        idemp_redis_key = self._idemp_key(idempotency_key) if idempotency_key else ""
+        created, actual_id = self._enqueue_lua(
+            keys=[self.READY_KEY, self._job_key(job_id), idemp_redis_key],
+            args=[job_id, json.dumps(job), self.idempotency_ttl_sec],
+        )
+        if int(created) == 1:
+            return job, True
+        existing = self.get_job(str(actual_id))
+        return (existing or job), False
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:
         raw = self.client.get(self._job_key(job_id))
         return json.loads(raw) if raw else None
 
-    def promote_due_retries(self, now: float | None = None) -> int:
+    def promote_due_retries(self, now: float | None = None, batch_limit: int = 100) -> int:
         ts = now if now is not None else time.time()
-        due_ids = self.client.zrangebyscore(self.DELAYED_KEY, "-inf", ts)
-        if not due_ids:
-            return 0
-        pipe = self.client.pipeline()
-        for job_id in due_ids:
-            pipe.zrem(self.DELAYED_KEY, job_id)
-            pipe.rpush(self.READY_KEY, job_id)
-        pipe.execute()
-        return len(due_ids)
+        moved = self._promote_lua(
+            keys=[self.DELAYED_KEY, self.READY_KEY],
+            args=[ts, batch_limit],
+        )
+        return int(moved)
+
+    def reclaim_stale_processing(self, now: float | None = None, batch_limit: int = 100) -> int:
+        """Visibility-timeout reaper: atomically re-queues leased jobs whose worker crashed."""
+        ts = now if now is not None else time.time()
+        reclaimed = self._promote_lua(
+            keys=[self.PROCESSING_KEY, self.READY_KEY],
+            args=[ts, batch_limit],
+        )
+        return int(reclaimed)
 
     def dequeue(self, timeout_sec: int = 0) -> dict[str, Any] | None:
-        self.promote_due_retries()
-        if timeout_sec > 0:
-            item = self.client.blpop(self.READY_KEY, timeout=timeout_sec)
-            job_id = item[1] if item else None
-        else:
-            job_id = self.client.lpop(self.READY_KEY)
+        now = time.time()
+        self.promote_due_retries(now=now)
+        self.reclaim_stale_processing(now=now)
+
+        deadline = now + self.visibility_timeout_sec
+        job_id = self._dequeue_lua(keys=[self.READY_KEY, self.PROCESSING_KEY], args=[deadline])
+        if not job_id and timeout_sec > 0:
+            end_wait = time.time() + timeout_sec
+            while time.time() < end_wait and not job_id:
+                time.sleep(0.02)
+                t = time.time()
+                self.promote_due_retries(now=t)
+                self.reclaim_stale_processing(now=t)
+                job_id = self._dequeue_lua(
+                    keys=[self.READY_KEY, self.PROCESSING_KEY],
+                    args=[t + self.visibility_timeout_sec],
+                )
         if not job_id:
             return None
 
-        job = self.get_job(job_id)
+        job = self.get_job(str(job_id))
         if not job:
+            self.client.zrem(self.PROCESSING_KEY, job_id)
             return None
         job["status"] = "processing"
         job["attempts"] += 1
         job["updated_at"] = time.time()
-        pipe = self.client.pipeline()
-        pipe.set(self._job_key(job_id), json.dumps(job))
-        pipe.zadd(self.PROCESSING_KEY, {job_id: time.time()})
-        pipe.execute()
+        self.client.set(self._job_key(str(job_id)), json.dumps(job))
         return job
 
     def ack(self, job_id: str, result: Any = None) -> dict[str, Any] | None:

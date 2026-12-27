@@ -78,6 +78,29 @@ int main(int argc, char** argv) {
   double write_sec = std::chrono::duration<double>(Clock::now() - t0).count();
   auto write_stats = Summarize(write_lat, write_sec);
 
+  // 1b. Per-write POSIX fsync() durable write benchmark (500 keys) for honest durability comparison
+  fs::path dir_fsync = fs::temp_directory_path() / "lsm_bench_fsync";
+  fs::remove_all(dir_fsync);
+  lsm::DBOptions fsync_opts = opts;
+  fsync_opts.wal_sync_on_write = true;
+  const int kFsyncKeys = 500;
+  std::vector<double> fsync_lat;
+  fsync_lat.reserve(kFsyncKeys);
+  double fsync_sec = 0.0;
+  {
+    lsm::LSMDB db_fsync(dir_fsync, fsync_opts);
+    auto tf0 = Clock::now();
+    for (int i = 0; i < kFsyncKeys; ++i) {
+      auto s = Clock::now();
+      db_fsync.Put(MakeKey(i), kVal);
+      auto e = Clock::now();
+      fsync_lat.push_back(std::chrono::duration<double, std::micro>(e - s).count());
+    }
+    fsync_sec = std::chrono::duration<double>(Clock::now() - tf0).count();
+  }
+  auto fsync_stats = Summarize(fsync_lat, fsync_sec);
+  fs::remove_all(dir_fsync);
+
   // Build identical multi-SSTable dataset WITHOUT Bloom filters
   opts.enable_bloom_filters = false;
   lsm::LSMDB db_nobloom(dir_nobloom, opts);
@@ -129,7 +152,7 @@ int main(int argc, char** argv) {
   auto cold_stats = Summarize(cold_lat, cold_sec);
 
   // 4. Missing-key lookups WITH Bloom filters vs WITHOUT Bloom filters
-  // Keys are within [min_key, max_key] of every SSTable by interleaving suffixes ("k_00000123_miss")
+  // Keys match the [min_key, max_key] range of 1 disjoint SSTable per query ("k_00000123_miss")
   std::vector<std::string> miss_keys;
   miss_keys.reserve(kReadOps);
   for (int i = 0; i < kReadOps; ++i) {
@@ -189,7 +212,8 @@ int main(int argc, char** argv) {
 
   std::cout << std::fixed << std::setprecision(2);
   std::cout << "=== LSM-KV BENCHMARK RESULTS ===\n";
-  std::cout << "Sequential Writes (50k):     " << write_stats.ops_per_sec << " ops/s | p50=" << write_stats.p50_us << "us p99=" << write_stats.p99_us << "us\n";
+  std::cout << "Sequential Writes (50k, buffered WAL): " << write_stats.ops_per_sec << " ops/s | p50=" << write_stats.p50_us << "us p99=" << write_stats.p99_us << "us\n";
+  std::cout << "Durable Writes (500, POSIX fsync=on):  " << fsync_stats.ops_per_sec << " ops/s | p50=" << fsync_stats.p50_us << "us p99=" << fsync_stats.p99_us << "us\n";
   std::cout << "Warm LRU Cache Reads (20k):  " << warm_stats.ops_per_sec << " ops/s | p50=" << warm_stats.p50_us << "us p99=" << warm_stats.p99_us << "us (hits=" << warm_db_stats.cache_hits << ")\n";
   std::cout << "Cold Random Reads (20k):     " << cold_stats.ops_per_sec << " ops/s | p50=" << cold_stats.p50_us << "us p99=" << cold_stats.p99_us << "us\n";
   std::cout << "Missing Keys (Bloom ON):     " << miss_bloom_stats.ops_per_sec << " ops/s | disk_reads=" << bloom_db_stats.sstable_disk_reads << " bloom_skips=" << bloom_db_stats.bloom_skips << "\n";
@@ -207,6 +231,7 @@ int main(int argc, char** argv) {
      << "  \"num_keys\": " << kNumKeys << ",\n"
      << "  \"read_ops\": " << kReadOps << ",\n"
      << "  \"write\": {\"ops_per_sec\": " << write_stats.ops_per_sec << ", \"p50_us\": " << write_stats.p50_us << ", \"p95_us\": " << write_stats.p95_us << ", \"p99_us\": " << write_stats.p99_us << "},\n"
+     << "  \"write_fsync\": {\"ops_per_sec\": " << fsync_stats.ops_per_sec << ", \"p50_us\": " << fsync_stats.p50_us << ", \"p95_us\": " << fsync_stats.p95_us << ", \"p99_us\": " << fsync_stats.p99_us << "},\n"
      << "  \"warm_read\": {\"ops_per_sec\": " << warm_stats.ops_per_sec << ", \"p50_us\": " << warm_stats.p50_us << ", \"p95_us\": " << warm_stats.p95_us << ", \"p99_us\": " << warm_stats.p99_us << ", \"cache_hits\": " << warm_db_stats.cache_hits << "},\n"
      << "  \"cold_read\": {\"ops_per_sec\": " << cold_stats.ops_per_sec << ", \"p50_us\": " << cold_stats.p50_us << ", \"p95_us\": " << cold_stats.p95_us << ", \"p99_us\": " << cold_stats.p99_us << "},\n"
      << "  \"miss_bloom_on\": {\"ops_per_sec\": " << miss_bloom_stats.ops_per_sec << ", \"p50_us\": " << miss_bloom_stats.p50_us << ", \"p99_us\": " << miss_bloom_stats.p99_us << ", \"disk_reads\": " << bloom_db_stats.sstable_disk_reads << ", \"bloom_skips\": " << bloom_db_stats.bloom_skips << "},\n"
