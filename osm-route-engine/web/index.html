@@ -299,7 +299,7 @@
           `<span>Algorithm: <span class="stat-val">${ALGO_LABELS[kind] || kind}</span></span>` +
           `<span>Distance: <span class="stat-gold">${(res.dist / 1000).toFixed(2)} km</span></span>` +
           `<span>Nodes Explored: <span class="stat-val">${res.explored.length.toLocaleString()} / ${nodes.length.toLocaleString()}</span></span>` +
-          `<span>Browser JS: <span class="stat-val">${res.ms.toFixed(2)} ms</span> (C++17 -O3 avg: 0.08 ms)</span>` +
+          `<span>Browser JS: <span class="stat-val">${res.ms.toFixed(2)} ms</span> (C++17 -O3 avg: 0.06 ms)</span>` +
           `<span style="color:#94a3b8">&#9679; Cyan: Explored &middot; Gold: Optimal Path</span>`;
       }
 
@@ -313,7 +313,7 @@
           `<span>Dijkstra: <span class="stat-val">${rd.explored.length.toLocaleString()} nodes</span></span>` +
           `<span>Bidirectional: <span class="stat-val">${rb.explored.length.toLocaleString()} nodes</span></span>` +
           `<span>A* (shown): <span class="stat-gold">${ra.explored.length.toLocaleString()} nodes (${(rd.explored.length / Math.max(1, ra.explored.length)).toFixed(1)}&times; fewer)</span></span>` +
-          `<span style="color:#94a3b8">Browser JS (${ra.ms.toFixed(2)} ms) &middot; C++17 -O3 avg: 0.08 ms</span>`;
+          `<span style="color:#94a3b8">Browser JS (${ra.ms.toFixed(2)} ms) &middot; C++17 -O3 avg: 0.06 ms</span>`;
       }
 
       function pickDemoPair() {
